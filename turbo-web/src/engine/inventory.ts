@@ -9,6 +9,7 @@
  */
 
 import { BaseRenderer } from './render/base-renderer';
+import { drawFittedCenter } from './text-fit';
 import type { Item } from '../types';
 
 export class InventoryRenderer extends BaseRenderer {
@@ -153,9 +154,7 @@ export class InventoryRenderer extends BaseRenderer {
       const item = this.getItem?.(slot.item);
       if (item) {
         ctx.fillStyle = '#fff';
-        ctx.font = 'bold 18px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(item.name, W / 2, g.y + g.gridH + 50);
+        drawFittedCenter(ctx, item.name, W / 2, g.y + g.gridH + 50, 500, { basePx: 18, bold: true, minPx: 11 });
         ctx.font = '14px sans-serif';
         ctx.fillStyle = '#bbb';
         this.wrapText(ctx, item.desc, W / 2, g.y + g.gridH + 74, 500, 18);

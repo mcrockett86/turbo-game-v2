@@ -16,6 +16,7 @@
 
 import { BaseRenderer } from './base-renderer';
 import { ParticleSystem } from './particles';
+import { fitFont } from '../text-fit';
 import type { Rect } from '../bubble-placement';
 import type { Zone, Obstacle, NPC, Feature, FeatureType } from '../../types';
 
@@ -953,7 +954,7 @@ export class TpEngineRenderer extends BaseRenderer {
 
     // Label
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = fitFont(ctx, feature.label, 160, { basePx: 11, bold: true, minPx: 8 });
     ctx.textAlign = 'center';
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     ctx.lineWidth = 3;
