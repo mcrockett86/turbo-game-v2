@@ -11,6 +11,7 @@
 
 import { BaseRenderer } from './base-renderer';
 import type { Room, RoomFeature } from '@/types';
+import { layoutInterior, type InteriorLayout, type WallSide } from '@/engine/interior-layout';
 
 interface ExitMarker {
   roomId: string;
@@ -35,6 +36,12 @@ interface ClutterObj {
 export class FpRoomRenderer extends BaseRenderer {
   private room: Room | null = null;
   private zoneRooms: Room[] | null = null; // all rooms in the zone (for name lookup + geometry)
+  /**
+   * Floor-plan layout for the whole zone (room placements + shared-wall doors),
+   * computed once from the zone's doorway graph. Null when the zone has no
+   * rooms (TP zones) — then exits fall back to the legacy perimeter placement.
+   */
+  private layout: InteriorLayout | null = null;
   private playerX = 0;
   private playerY = 0;
   private features: Map<string, { feature: RoomFeature; state: 'active' | 'locked' | 'completed' }> = new Map();
@@ -86,6 +93,9 @@ export class FpRoomRenderer extends BaseRenderer {
   /** Expose the zone's rooms so exits can be named + geometry-mapped. */
   setZoneRooms(rooms: Room[] | null): void {
     this.zoneRooms = rooms;
+    // One shared floor plan for the zone: rooms get real positions and every
+    // exit pair gets a door on the wall they share (see interior-layout.ts).
+    this.layout = rooms && rooms.length > 0 ? layoutInterior(rooms) : null;
   }
 
   protected onInit(data?: unknown): void {
@@ -127,6 +137,29 @@ export class FpRoomRenderer extends BaseRenderer {
   }
   
   private parseExits(room: Room): void {
+    // Preferred path: the zone floor plan. Each exit lands on the wall the
+    // two rooms share, at the same absolute spot as the neighbour's return
+    // door — walk east out of A, you stand at B's west door.
+    const placed = this.layout?.rooms.get(room.id);
+    const doors = this.layout?.doorsByRoom.get(room.id);
+    if (placed && doors && doors.length > 0) {
+      room.exits.forEach((exitId) => {
+        const door = doors.find(d => d.toRoomId === exitId);
+        if (!door) return;
+        const adjacent = this.zoneRooms?.find(r => r.id === exitId);
+        this.exits.push({
+          roomId: exitId,
+          roomName: this.roomName(exitId),
+          wallSide: door.wall,
+          x: door.x - placed.x,
+          y: door.y - placed.y,
+          isZoneGate: !adjacent,
+        });
+      });
+      if (this.exits.length > 0) return;
+    }
+
+    // Fallback (no layout for this room): perimeter placement by index.
     const roomWidth = room.w;
     const roomDepth = room.d;
 
@@ -475,12 +508,56 @@ export class FpRoomRenderer extends BaseRenderer {
     ctx.fillRect(x, y, 2, rh);                  // west
     ctx.fillRect(x + rw - 2, y, 2, rh);         // east
 
+    // Door openings + sightlines: cut each door's gap out of the wall and
+    // show the neighbour's floor through it (shared-wall doors). A doorway
+    // you can see into is the difference between a floor plan and a grid.
+    this.renderDoorOpenings(x, y, rw, rh, wall, scale);
+
     // Room name at top
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 16px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(room.name, this.cssWidth / 2, y - wall - 8);
+  }
+
+  /**
+   * Cut door gaps into the drawn walls. Shared-wall doors show the
+   * neighbour's floor color through the opening (the sightline); other doors
+   * (facing-wall fallbacks, zone gates) show a dark opening. A thin threshold
+   * strip inside the room marks the door's floor.
+   */
+  private renderDoorOpenings(x: number, y: number, rw: number, rh: number, wall: number, scale: number): void {
+    if (!this.ctx || !this.room || !this.layout) return;
+    const ctx = this.ctx;
+    const placed = this.layout.rooms.get(this.room.id);
+    const doors = this.layout.doorsByRoom.get(this.room.id);
+    if (!placed || !doors) return;
+
+    for (const door of doors) {
+      const gap = door.width * scale;
+      const cx = this.toCanvasX(door.x - placed.x);
+      const cy = this.toCanvasY(door.y - placed.y);
+      const neighbour = this.zoneRooms?.find(r => r.id === door.toRoomId);
+      const opening = door.sharedWall && neighbour ? this.shadeColor(neighbour.color, -0.08) : '#14141f';
+
+      switch (door.wall as WallSide) {
+        case 'north': ctx.fillStyle = opening; ctx.fillRect(cx - gap / 2, y - wall, gap, wall); break;
+        case 'south': ctx.fillStyle = opening; ctx.fillRect(cx - gap / 2, y + rh, gap, wall); break;
+        case 'west':  ctx.fillStyle = opening; ctx.fillRect(x - wall, cy - gap / 2, wall, gap); break;
+        case 'east':  ctx.fillStyle = opening; ctx.fillRect(x + rw, cy - gap / 2, wall, gap); break;
+      }
+
+      // Threshold: a light strip of floor just inside the doorway.
+      ctx.fillStyle = this.shadeColor(this.room.color, 0.16);
+      const t = 3;
+      switch (door.wall as WallSide) {
+        case 'north': ctx.fillRect(cx - gap / 2, y, gap, t); break;
+        case 'south': ctx.fillRect(cx - gap / 2, y + rh - t, gap, t); break;
+        case 'west':  ctx.fillRect(x, cy - gap / 2, t, gap); break;
+        case 'east':  ctx.fillRect(x + rw - t, cy - gap / 2, t, gap); break;
+      }
+    }
   }
 
   /** Radial vignette for depth (replaces the removed full-screen fog). */
@@ -508,11 +585,20 @@ export class FpRoomRenderer extends BaseRenderer {
     return `rgb(${f(r)}, ${f(g)}, ${f(b)})`;
   }
 
-  /** Compute the uniform scale factor that fits the room into ~80% of the canvas. */
+  /**
+   * One world scale for the whole zone: the scale at which the zone's entire
+   * floor plan fits ~80% of the canvas. A 60-unit side gate therefore renders
+   * half the size of a 120-unit entryway — rooms share a scale, so the world
+   * reads as proportioned places, not equal-sized blocks.
+   */
   private roomScale(): number {
-    if (!this.canvas || !this.room) return 1;
+    if (!this.canvas) return 1;
     const maxW = this.cssWidth * 0.8;
     const maxH = this.cssHeight * 0.8;
+    if (this.layout && this.room && this.layout.rooms.has(this.room.id)) {
+      return Math.min(maxW / this.layout.planW, maxH / this.layout.planD);
+    }
+    if (!this.room) return 1;
     return Math.min(maxW / this.room.w, maxH / this.room.d);
   }
 
@@ -1047,5 +1133,6 @@ export class FpRoomRenderer extends BaseRenderer {
     this.features.clear();
     this.exits = [];
     this.keysPressed.clear();
+    this.layout = null;
   }
 }
