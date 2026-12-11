@@ -12,7 +12,13 @@
  * Design rules:
  *  - Audio must NEVER break game flow. Every public call is try/caught.
  *  - init() is idempotent and must be called from a user gesture (autoplay
- *    policy). The app wires it to the first click.
+ *    policy). The app wires it to the first click. NOTHING plays before
+ *    that gesture: playSfx/playMusic are armed-gated, and a playMusic
+ *    requested pre-gesture is remembered and starts on init() (the zone
+ *    music entered on the title screen is not lost).
+ *  - The mix policy (hard master cap via limiter, per-cue loudness
+ *    normalization, fade-in floors) lives in engine/audio-mix.ts and is
+ *    pinned by tests/unit/audio-mix.test.ts.
  *  - dispose() tears down nodes + timers; call it on zone teardown if the
  *    renderer is destroyed.
  *  - Ducking is gain automation on the duckGain node (setTargetAtTime), so
@@ -20,6 +26,11 @@
  */
 
 import { TRACKS, chordForDegree, degreeToSemitones, midiToFreq, type TrackSpec } from './music';
+import {
+  DEFAULT_CUE, LIMITER, MASTER_CEILING, MUSIC_FADE_IN,
+  NOISE_ATTACK, SFX_CUES, clampMaster, cueTrim, toneAttack,
+  type SfxLayer,
+} from './audio-mix';
 
 // ---- Tunable audio constants (kept local; not game balance) ----
 const SFX_LEVEL = 0.9;          // master SFX level
@@ -39,8 +50,15 @@ interface ScheduledNode { stopAt: number; osc?: OscillatorNode; }
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private limiter: DynamicsCompressorNode | null = null; // hard master cap
   private musicGain: GainNode | null = null;   // per-zone bed level
   private duckGain: GainNode | null = null;    // ducking node (music only)
+
+  // Armed only after init() (user gesture). Nothing plays before that.
+  private armed = false;
+  // A playMusic requested before the gesture starts on init() — the zone
+  // bed entered on the title screen is queued, not lost.
+  private pendingTrack: string | null = null;
 
   private schedulerTimer: number | null = null;
   private nextNoteTime = 0;
@@ -68,8 +86,17 @@ export class AudioManager {
 
     this.ctx = new Ctor();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 1.0;
-    this.masterGain.connect(this.ctx.destination);
+    // Hard master cap: the gain node itself is clamped, and everything
+    // passes through a hard-knee limiter before destination.
+    this.masterGain.gain.value = clampMaster(MASTER_CEILING);
+    this.limiter = this.ctx.createDynamicsCompressor();
+    this.limiter.threshold.value = LIMITER.threshold;
+    this.limiter.knee.value = LIMITER.knee;
+    this.limiter.ratio.value = LIMITER.ratio;
+    this.limiter.attack.value = LIMITER.attack;
+    this.limiter.release.value = LIMITER.release;
+    this.masterGain.connect(this.limiter);
+    this.limiter.connect(this.ctx.destination);
 
     this.duckGain = this.ctx.createGain();
     this.duckGain.gain.value = 1.0;
@@ -78,6 +105,14 @@ export class AudioManager {
     this.musicGain = this.ctx.createGain();
     this.musicGain.gain.value = MUSIC_LEVEL;
     this.musicGain.connect(this.duckGain);
+
+    // The gesture happened: audio is live. Start any bed queued pre-gesture.
+    this.armed = true;
+    if (this.pendingTrack !== null) {
+      const track = this.pendingTrack;
+      this.pendingTrack = null;
+      this.playMusic(track);
+    }
   }
 
   /** Tear down all nodes + timers. Safe to call multiple times. */
@@ -87,11 +122,14 @@ export class AudioManager {
     if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close();
     this.ctx = null;
     this.masterGain = null;
+    this.limiter = null;
     this.musicGain = null;
     this.duckGain = null;
     this.currentTrack = null;
     this.trackName = '';
     this.activeSfx = 0;
+    this.armed = false;
+    this.pendingTrack = null;
   }
 
   get isReady(): boolean {
@@ -105,8 +143,16 @@ export class AudioManager {
 
   // ===== Music =====
 
-  /** Start (or restart) the music bed for a zone. Best-effort. */
+  /**
+   * Start (or restart) the music bed for a zone. Best-effort.
+   * Pre-gesture calls are queued (pendingTrack) and start on init() —
+   * nothing plays before the first user interaction.
+   */
   playMusic(track: string): void {
+    if (!this.armed) {
+      this.pendingTrack = track;
+      return;
+    }
     if (!this.ctx || !this.musicGain) return;
     try {
       this.stopScheduler();
@@ -115,6 +161,11 @@ export class AudioManager {
       this.trackName = track;
       this.noteIndex = 0;
       this.nextNoteTime = this.ctx.currentTime + 0.05;
+      // Fade the bed in — a new zone's music never pops in at full level.
+      const now = this.ctx.currentTime;
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setValueAtTime(0.0001, now);
+      this.musicGain.gain.linearRampToValueAtTime(MUSIC_LEVEL, now + MUSIC_FADE_IN);
       this.startScheduler();
     } catch (e) {
       console.warn('[Audio] playMusic failed:', (e as Error).message);
@@ -135,27 +186,36 @@ export class AudioManager {
   // ===== SFX =====
 
   /**
-   * Play a named SFX. Names: 'bark' | 'select' | 'pickup' | 'footstep' |
-   * 'threat_start' | 'threat_success' | 'threat_fail'. Unknown names fall
-   * back to a soft click. Best-effort — never throws.
+   * Play a named SFX. Names come from the SFX_CUES table in audio-mix.ts
+   * ('bark' | 'select' | 'pickup' | 'footstep' | 'threat_start' |
+   * 'threat_success' | 'threat_fail'); unknown names fall back to a soft
+   * click. Every cue is loudness-normalized (composite peak trimmed to
+   * CUE_TARGET_PEAK, never boosted) and fades in. Best-effort — never throws.
+   * Pre-gesture calls are dropped: nothing plays before the first click.
    */
   playSfx(name: string): void {
+    if (!this.armed) return;
     if (!this.ctx || !this.masterGain) return;
     try {
       const now = this.ctx.currentTime;
+      const cue = SFX_CUES[name] ?? SFX_CUES[DEFAULT_CUE];
+      const trim = cueTrim(cue);
       this.beginDuck();
-      switch (name) {
-        case 'bark': this.sfxBark(now); break;
-        case 'select': this.sfxSelect(now); break;
-        case 'pickup': this.sfxPickup(now); break;
-        case 'footstep': this.sfxFootstep(now); break;
-        case 'threat_start': this.sfxThreatStart(now); break;
-        case 'threat_success': this.sfxThreatSuccess(now); break;
-        case 'threat_fail': this.sfxThreatFail(now); break;
-        default: this.sfxSelect(now);
+      for (const layer of cue) {
+        this.playLayer(now + layer.start, layer, trim);
       }
     } catch (e) {
       console.warn('[Audio] SFX failed:', (e as Error).message);
+    }
+  }
+
+  /** Render one cue layer with its loudness trim applied. */
+  private playLayer(now: number, layer: SfxLayer, trim: number): void {
+    if (layer.kind === 'noise') {
+      this.noiseBurst(now, layer.dur, layer.level * trim, layer.cutoff ?? 800);
+    } else {
+      this.sfxTone(now, layer.from ?? 440, layer.to ?? 440, layer.dur,
+        layer.wave ?? 'sine', layer.level * trim, layer.attack);
     }
   }
 
@@ -322,48 +382,15 @@ export class AudioManager {
     this.liveVoices = [];
   }
 
-  // ===== SFX builders (procedural, layered) =====
-
-  private sfxBark(now: number): void {
-    // Two quick rising "woof" blips.
-    this.sfxTone(now, 180, 260, 0.12, 'sawtooth', 0.5, 0.06);
-    this.sfxTone(now + 0.14, 160, 240, 0.14, 'sawtooth', 0.45, 0.06);
-  }
-
-  private sfxSelect(now: number): void {
-    this.sfxTone(now, 660, 660, 0.07, 'sine', 0.3, 0.03);
-  }
-
-  private sfxPickup(now: number): void {
-    this.sfxTone(now, 720, 980, 0.1, 'triangle', 0.4, 0.04);
-    this.sfxTone(now + 0.08, 980, 1320, 0.1, 'triangle', 0.35, 0.04);
-  }
-
-  private sfxFootstep(now: number): void {
-    // Short low thud.
-    this.noiseBurst(now, 0.05, 0.12, 400);
-  }
-
-  private sfxThreatStart(now: number): void {
-    this.sfxTone(now, 220, 160, 0.25, 'sawtooth', 0.4, 0.08);
-    this.noiseBurst(now, 0.12, 0.15, 900);
-  }
-
-  private sfxThreatSuccess(now: number): void {
-    this.sfxTone(now, 523, 523, 0.1, 'triangle', 0.4, 0.05);
-    this.sfxTone(now + 0.1, 659, 659, 0.1, 'triangle', 0.4, 0.05);
-    this.sfxTone(now + 0.2, 784, 784, 0.16, 'triangle', 0.45, 0.06);
-  }
-
-  private sfxThreatFail(now: number): void {
-    this.sfxTone(now, 300, 180, 0.3, 'sawtooth', 0.4, 0.08);
-    this.noiseBurst(now + 0.05, 0.15, 0.12, 600);
-  }
+  // ===== SFX primitives (procedural; cue data lives in audio-mix.ts) =====
 
   /** Expose duck release for external callers (e.g. dialogue dismissal). */
   releaseDuck(): void { this.endDuck(); }
 
-  /** A pitched, filtered tone. */
+  /**
+   * A pitched, filtered tone. The attack is floored at SFX_MIN_ATTACK —
+   * every cue fades in, nothing snaps to full level.
+   */
   private sfxTone(now: number, from: number, to: number, dur: number, type: OscillatorType, level: number, attack: number): void {
     if (!this.ctx || !this.masterGain) return;
     const osc = this.ctx.createOscillator();
@@ -371,8 +398,9 @@ export class AudioManager {
     osc.type = type;
     osc.frequency.setValueAtTime(from, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), now + dur);
+    const atk = toneAttack(attack);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(SFX_LEVEL * level, now + attack);
+    g.gain.linearRampToValueAtTime(SFX_LEVEL * level, now + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
     g.connect(this.masterGain);
@@ -380,7 +408,10 @@ export class AudioManager {
     osc.stop(now + dur + 0.02);
   }
 
-  /** A short filtered noise burst (thuds, whooshes). */
+  /**
+   * A short filtered noise burst (thuds, whooshes). Fades in over
+   * NOISE_ATTACK — it used to start at full level, the classic jarring thud.
+   */
   private noiseBurst(now: number, dur: number, level: number, cutoff: number): void {
     if (!this.ctx || !this.masterGain) return;
     const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
@@ -393,7 +424,9 @@ export class AudioManager {
     filter.type = 'lowpass';
     filter.frequency.value = cutoff;
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(SFX_LEVEL * level, now);
+    const atk = Math.min(NOISE_ATTACK, dur / 2);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(SFX_LEVEL * level, now + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(filter);
     filter.connect(g);
