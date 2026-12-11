@@ -16,6 +16,8 @@
 
 import { BaseRenderer } from './base-renderer';
 import { ParticleSystem } from './particles';
+import { fitFont } from '../text-fit';
+import type { Rect } from '../bubble-placement';
 import type { Zone, Obstacle, NPC, Feature, FeatureType } from '../../types';
 
 // ===== Internal types =====
@@ -48,6 +50,11 @@ const SCENT_PARTICLE_LIFE = 3.0; // seconds
 const NPC_WANDER_INTERVAL = 4.0; // seconds
 const INTERACT_RADIUS = 34; // px (screen) — proximity for auto-pickup; independent of SPREAD
 const WORLD_SCALE = 12; // world units -> px
+
+/** Feature types that are exits — the dialogue bubble must clear them. */
+const EXIT_FEATURE_TYPES: Set<string> = new Set([
+  'gate', 'return_gate', 'locked_door', 'door',
+]);
 // World magnification on screen (render spread). Also scales the INTERACT_RADIUS
 // trigger in world terms so the world-space trigger distance is constant no
 // matter the visual spread (otherwise a bigger SPREAD = trigger fires farther).
@@ -165,6 +172,33 @@ export class TpEngineRenderer extends BaseRenderer {
     const sx = W / 2 + (wx - this.playerX) * WORLD_SCALE * SPREAD;
     const sy = playerScreenY + (wz - this.playerY) * WORLD_SCALE * SPREAD;
     this.particles.burst(sx, sy, color, 12);
+  }
+
+  /**
+   * Screen-space rects the dialogue bubble must clear: the player dog's
+   * footprint and every exit (gate / door) currently on screen. Uses the
+   * same world→screen projection as the renderer, so placement and art agree.
+   */
+  getBubbleObstacles(): Rect[] {
+    const W = this.cssWidth;
+    const H = this.cssHeight;
+    if (!W || !H) return [];
+    const playerScreenY = H * PLAYER_SCREEN_Y;
+    const rects: Rect[] = [
+      // Player dog footprint (renderDog draws ~64px wide at the anchor).
+      { x: W / 2 - 34, y: playerScreenY - 26, w: 68, h: 52 },
+    ];
+    const toScreenX = (wx: number) => W / 2 + (wx - this.playerX) * WORLD_SCALE * SPREAD;
+    const toScreenY = (wz: number) => playerScreenY + (wz - this.playerY) * WORLD_SCALE * SPREAD;
+    for (const fs of this.features) {
+      if (fs.state === 'completed') continue;
+      if (!EXIT_FEATURE_TYPES.has(fs.feature.type)) continue;
+      const sx = toScreenX(fs.feature.x);
+      const sy = toScreenY(fs.feature.z);
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
+      rects.push({ x: sx - 26, y: sy - 22, w: 52, h: 44 });
+    }
+    return rects;
   }
 
   // ===== BaseRenderer contract =====
@@ -920,7 +954,7 @@ export class TpEngineRenderer extends BaseRenderer {
 
     // Label
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = fitFont(ctx, feature.label, 160, { basePx: 11, bold: true, minPx: 8 });
     ctx.textAlign = 'center';
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     ctx.lineWidth = 3;

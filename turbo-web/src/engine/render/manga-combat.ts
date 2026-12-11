@@ -13,6 +13,7 @@
  */
 
 import { BaseRenderer } from './base-renderer';
+import { drawFittedCenter, fitFont } from '../text-fit';
 import type { Threat } from '../../types';
 
 export class MangaCombatOverlay extends BaseRenderer {
@@ -98,8 +99,9 @@ export class MangaCombatOverlay extends BaseRenderer {
     ctx.textAlign = 'center';
     ctx.fillText(this.threat.icon, p1x + pw / 2, p1y + ph * 0.6);
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(this.threat.name, p1x + pw / 2, p1y + ph - 16);
+    // Measure-and-fit: threat names live inside panel 1 — long names must
+    // not spill over the panel frame.
+    drawFittedCenter(ctx, this.threat.name, p1x + pw / 2, p1y + ph - 16, pw - 16, { basePx: 16, bold: true, minPx: 9 });
     ctx.restore();
 
     // ===== Panel 2 (center): The strike =====
@@ -125,10 +127,12 @@ export class MangaCombatOverlay extends BaseRenderer {
       ctx.stroke();
     }
 
-    // SFX text (rotated, comic style)
+    // SFX text (rotated, comic style) — fit inside panel 2's width
     ctx.translate(cx, cy);
     ctx.rotate(-0.15);
-    ctx.font = `bold ${28 + t * 14}px sans-serif`;
+    ctx.font = fitFont(ctx, this.threat.mangaText, p2w * 0.9, { basePx: 28 + t * 14, bold: true, minPx: 12 });
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = this.success ? '#ffd700' : '#ff5252';
     ctx.strokeStyle = '#000';
     ctx.lineWidth = 4;
