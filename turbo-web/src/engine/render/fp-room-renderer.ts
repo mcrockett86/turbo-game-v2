@@ -11,6 +11,7 @@
 
 import { BaseRenderer } from './base-renderer';
 import type { Room, RoomFeature } from '@/types';
+import { affordanceFor, nearestInteractable, type FeatureEntry } from '@/engine/interactions';
 
 interface ExitMarker {
   roomId: string;
@@ -71,6 +72,8 @@ export class FpRoomRenderer extends BaseRenderer {
   // Callbacks
   onFeatureClick?: (featureId: string) => void;
   onFeatureInteract?: (feature: RoomFeature) => void;
+  /** E/Space pressed with nothing in reach — the miss must speak too. */
+  onInteractMiss?: () => void;
   onExitClick?: (roomId: string) => void;
   onExitInteract?: (roomId: string) => void;
   onDoorThreat?: (threatId: string) => void;
@@ -377,28 +380,29 @@ export class FpRoomRenderer extends BaseRenderer {
   }
 
   /**
-   * If the player is standing within FEATURE_HOVER_RADIUS of a non-item
-   * feature and holds E/Space, fire onFeatureInteract and mark it complete.
+   * E/Space at a feature: fire the ONE target the prompt is highlighting
+   * (nearestInteractable — prompt, highlight and firing share one answer).
+   * Examine-style features stay usable (repeatable); consumed features go
+   * completed. A press with nothing in reach answers, never silence.
    */
   private triggerNearestFeature(): void {
     if (!this.interactKeyHeld()) return;
-    const px = this.playerX;
-    const py = this.playerY;
-    let best: { id: string; feature: RoomFeature } | null = null;
-    let bestDist = Infinity;
-    for (const [id, data] of this.features) {
-      if (data.state !== 'active') continue;
-      if (data.feature.type === 'item') continue; // items auto-pickup on touch
-      const d = Math.hypot(data.feature.x - px, data.feature.y - py);
-      if (d < this.FEATURE_HOVER_RADIUS && d < bestDist) {
-        best = { id, feature: data.feature };
-        bestDist = d;
-      }
+    const best = nearestInteractable(this.featureEntries(), this.playerX, this.playerY, this.FEATURE_HOVER_RADIUS);
+    if (!best) {
+      this.onInteractMiss?.();
+      return;
     }
-    if (best) {
-      this.onFeatureInteract?.(best.feature);
+    this.onFeatureInteract?.(best.feature);
+    if (!affordanceFor(best.feature).repeatable) {
       this.features.get(best.id)!.state = 'completed';
     }
+  }
+
+  /** The features map as plain entries (shared selection rule input). */
+  private featureEntries(): FeatureEntry[] {
+    const out: FeatureEntry[] = [];
+    this.features.forEach((data, id) => out.push({ id, feature: data.feature, state: data.state }));
+    return out;
   }
   
   protected onRender(): void {
@@ -550,6 +554,9 @@ export class FpRoomRenderer extends BaseRenderer {
     if (!this.ctx || !this.room) return;
     const ctx = this.ctx;
     const scale = this.roomScale();
+    // The ONE target the player is "at" — highlight + prompt + firing all
+    // read from this answer, so the visible affordance is the real target.
+    const target = nearestInteractable(this.featureEntries(), this.playerX, this.playerY, this.FEATURE_HOVER_RADIUS);
 
     this.features.forEach((data, featureId) => {
       const { feature } = data;
@@ -562,6 +569,17 @@ export class FpRoomRenderer extends BaseRenderer {
       ctx.beginPath();
       ctx.ellipse(x, y + base * 0.35, base * 0.5, base * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Affordance ring: the in-reach target pulses a soft gold circle so
+      // "what can I DO to this" is visible before any key is pressed.
+      if (target && target.id === featureId) {
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+        ctx.strokeStyle = `rgba(255, 215, 0, ${0.35 + 0.35 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y + base * 0.30, base * (0.55 + 0.06 * pulse), base * (0.26 + 0.03 * pulse), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       this.renderFeatureSprite(ctx, feature, x, y, base, scale);
 
@@ -578,6 +596,24 @@ export class FpRoomRenderer extends BaseRenderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(feature.label, x, py + ph / 2);
+        ctx.textBaseline = 'alphabetic';
+      }
+
+      // Prompt pill under the object: the explicit verb for the target.
+      if (target && target.id === featureId) {
+        const verb = affordanceFor(feature).verb;
+        const text = `[E] ${verb}`;
+        ctx.font = 'bold 11px sans-serif';
+        const lw = ctx.measureText(text).width;
+        const pw = lw + 12, ph = 16, px = x - pw / 2, py = y + base * 0.5 + 6;
+        ctx.fillStyle = 'rgba(212, 175, 46, 0.92)';
+        ctx.beginPath();
+        (ctx as any).roundRect ? (ctx as any).roundRect(px, py, pw, ph, 6) : ctx.rect(px, py, pw, ph);
+        ctx.fill();
+        ctx.fillStyle = '#14141f';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x, py + ph / 2);
         ctx.textBaseline = 'alphabetic';
       }
     });
