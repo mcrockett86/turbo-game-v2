@@ -12,6 +12,7 @@
 import { State } from './engine/state';
 import { Audio } from './engine/audio';
 import { pickReactionLine } from './engine/companion-reactions';
+import { interactionReply } from './engine/interactions';
 import { DOGS, ZONES, ITEMS, COMPANIONS, THREATS } from './data';
 import { HAPPINESS } from './config';
 import { FpRoomRenderer } from './engine/render/fp-room-renderer';
@@ -656,6 +657,13 @@ function wireFpRenderer(renderer: FpRoomRenderer, zone: Zone): void {
     handleFeature(feature, zone);
   };
 
+  // E/Space with nothing in reach: say so — feedback on EVERY interaction.
+  renderer.onInteractMiss = () => {
+    const dog = DOGS[State.currentDog ?? ''];
+    Audio.playSfx('select');
+    dialogueOverlay.show(dog?.name ?? 'You', 'Nothing within reach. Walk up to a glowing thing and press E.', dog?.colors?.accent ?? '#d4af2e', '#ffd700');
+  };
+
   // Exit navigation
   renderer.onExitClick = (exitRoomId: string) => {
     navigateToExit(exitRoomId, zone);
@@ -865,16 +873,16 @@ function handleFeature(feature: { type: string; item?: string; gate?: string; th
     return;
   }
 
-  // Default: examine text if the feature carries one (Sprint 8.4), else a
-  // generic acknowledgement sound.
-  const examine = (feature as { examine?: string }).examine;
-  if (examine) {
+  // Default: examine text if the feature carries one (Sprint 8.4); if not,
+  // the interaction policy supplies a type-flavored reply — every
+  // interaction gets words, never a silent click.
+  const examine = (feature as { examine?: string }).examine ?? interactionReply(feature as RoomFeature);
+  {
     const dog = DOGS[State.currentDog ?? ''];
     Audio.playSfx('select');
     dialogueOverlay.show(dog?.name ?? 'You', examine, dog?.colors?.accent ?? '#d4af2e', '#ffd700');
     return;
   }
-  Audio.playSfx('select');
 }
 
 // ===== Endgame Display =====
