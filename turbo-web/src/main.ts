@@ -227,6 +227,10 @@ function init(): void {
     companionPanel.init(canvasEl);
     dialogueOverlay.init(canvasEl);
     dialogueOverlay.setVisibilityCheck(() => companionPanel.isVisible || hintPanel.isVisible || inventoryRenderer.visible);
+    // Bubble placement must clear the player dog and the exits (gates/doors).
+    // The provider is queried every frame the bubble renders, so a walking
+    // player keeps the bubble honest; FP rooms have no on-screen player.
+    dialogueOverlay.setObstacleProvider(() => tpRenderer?.getBubbleObstacles() ?? []);
     mapPanel.init(canvasEl, mapStore);
     hintPanel.init(canvasEl);
     storyPanel.init(canvasEl);

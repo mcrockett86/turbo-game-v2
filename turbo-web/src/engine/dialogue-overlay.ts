@@ -5,6 +5,7 @@
  */
 
 import { isOnboarded } from './onboarding';
+import { computeBubblePlacement, type Rect } from './bubble-placement';
 
 interface DialogueState {
   name: string;
@@ -30,7 +31,9 @@ export class DialogueOverlay {
   private state: DialogueState | null = null;
   private boundKey = this.onKey.bind(this);
   private boundClick = this.onClick.bind(this);
+  private boundTouch = this.onClick.bind(this);
   private boundVisible: (() => boolean) | null = null;
+  private obstacleProvider: (() => Rect[]) | null = null;
 
   init(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
@@ -42,23 +45,43 @@ export class DialogueOverlay {
     this.boundVisible = fn;
   }
 
+  /**
+   * Screen-space rects the bubble must clear (player dog + exits). Called
+   * every frame the bubble renders, so a walking player keeps the bubble
+   * honest. Placement is decided by the pure computeBubblePlacement().
+   */
+  setObstacleProvider(fn: () => Rect[]): void {
+    this.obstacleProvider = fn;
+  }
+
   /** Show a companion's line. Resets the timer. */
   show(name: string, line: string, color: string, accentColor: string, duration = 6000): void {
     if (this.boundVisible && this.boundVisible()) return; // don't draw over a panel
     this.state = { name, line, color, accentColor, startedAt: performance.now(), duration };
     window.addEventListener('keydown', this.boundKey);
     window.addEventListener('mousedown', this.boundClick);
+    // Touch devices never fire mousedown for a tap — bind it explicitly so
+    // the dismiss path is guaranteed on mobile too.
+    window.addEventListener('touchstart', this.boundTouch, { passive: true });
   }
 
   hide(): void {
     this.state = null;
     window.removeEventListener('keydown', this.boundKey);
     window.removeEventListener('mousedown', this.boundClick);
+    window.removeEventListener('touchstart', this.boundTouch);
   }
 
   get active(): boolean {
     return !!this.state;
   }
+
+  /** Exposed for tests: the last placement chosen by render() (CSS px). */
+  get lastPlacementForTests(): { x: number; y: number } | null {
+    return this.lastPlacement;
+  }
+
+  private lastPlacement: { x: number; y: number } | null = null;
 
   private onKey(e: KeyboardEvent): void {
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.key.toLowerCase() === 'e') {
@@ -102,31 +125,40 @@ export class DialogueOverlay {
     const headH = 22;
     const footH = 16;
     const bubbleH = headH + shown.length * lineH + footH + 16;
-    const bx = (W - bubbleW) / 2;
     // Clear the bottom hint rows (and the first-run onboarding bar when shown).
     const clearance = isOnboarded() ? 46 : 112;
-    const by = Math.max(70, H - bubbleH - clearance);
+    // Placement: classic bottom-center, escaping horizontally/vertically so
+    // the bubble never covers the player dog or an exit (gates/doors).
+    const placement = computeBubblePlacement({
+      W, H, bubbleW, bubbleH, clearance,
+      obstacles: this.obstacleProvider ? this.obstacleProvider() : [],
+    });
+    this.lastPlacement = placement;
+    const px = placement.x;
+    const py = placement.y;
+    const cx = px + bubbleW / 2; // bubble center-x (tail + text anchor)
 
     // Local backdrop: a soft shadow only behind the bubble, NOT a full-screen
     // dim — the player keeps sight of the scene while a companion talks.
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    roundRect(ctx, bx + 3, by + 4, bubbleW, bubbleH, 16);
+    roundRect(ctx, px + 3, py + 4, bubbleW, bubbleH, 16);
     ctx.fill();
 
     // Bubble
     ctx.fillStyle = '#fffdf7';
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 3;
-    roundRect(ctx, bx, by, bubbleW, bubbleH, 16);
+    roundRect(ctx, px, py, bubbleW, bubbleH, 16);
     ctx.fill();
     ctx.stroke();
 
-    // Tail
+    // Tail (anchored to the bubble center, so it follows the bubble when it
+    // escapes the player / an exit)
     ctx.fillStyle = '#fffdf7';
     ctx.beginPath();
-    ctx.moveTo(W / 2 - 12, by + bubbleH);
-    ctx.lineTo(W / 2 + 12, by + bubbleH);
-    ctx.lineTo(W / 2, by + bubbleH + 13);
+    ctx.moveTo(cx - 12, py + bubbleH);
+    ctx.lineTo(cx + 12, py + bubbleH);
+    ctx.lineTo(cx, py + bubbleH + 13);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = accentColor;
@@ -138,18 +170,18 @@ export class DialogueOverlay {
     ctx.fillStyle = color;
     ctx.font = 'bold 13px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`🐕 ${name}`, bx + 16, by + headH / 2 + 6);
+    ctx.fillText(`🐕 ${name}`, px + 16, py + headH / 2 + 6);
     ctx.fillStyle = '#aaa';
     ctx.font = '10px sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('click / E / Esc', bx + bubbleW - 16, by + headH / 2 + 6);
+    ctx.fillText('click / E / Esc', px + bubbleW - 16, py + headH / 2 + 6);
 
     // Dialogue line
     ctx.fillStyle = '#222';
     ctx.font = '14px Georgia, serif';
     ctx.textAlign = 'center';
     shown.forEach((l, i) => {
-      ctx.fillText(l, W / 2, by + headH + 12 + i * lineH);
+      ctx.fillText(l, cx, py + headH + 12 + i * lineH);
     });
 
     ctx.restore();
