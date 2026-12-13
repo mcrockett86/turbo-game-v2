@@ -16,6 +16,7 @@
 
 import { BaseRenderer } from './render/base-renderer';
 import { drawThreatScene } from './render/threat-scenes';
+import { drawFittedCenter } from './text-fit';
 import type { Threat, ThreatType, ThreatDifficulty } from '../types';
 
 /**
@@ -290,20 +291,18 @@ export class ThreatManager extends BaseRenderer {
     // old H*0.10 baseline (57..72px) drew the threat name straight through
     // it ("Big Wave" over "Sandy Beach"). Keep the title below the pill band.
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.textAlign = 'center';
     const titleY = Math.max(H * 0.10, 98);
-    ctx.fillText(`${this.currentThreat.icon} ${this.currentThreat.name}`, W / 2, titleY);
+    drawFittedCenter(ctx, `${this.currentThreat.icon} ${this.currentThreat.name}`, W / 2, titleY, W * 0.9, { basePx: 26, bold: true, minPx: 14 });
 
     ctx.font = '13px sans-serif';
     ctx.fillStyle = '#c8cede';
-    ctx.fillText(this.currentThreat.description, W / 2, Math.max(H * 0.165, titleY + 24));
+    drawFittedCenter(ctx, this.currentThreat.description, W / 2, Math.max(H * 0.165, titleY + 24), W * 0.9, { basePx: 13, minPx: 9 });
 
     // Solve hint (bottom band; hidden once the outcome banner is up)
     if (this.phase !== 'resolved') {
       ctx.font = '13px sans-serif';
       ctx.fillStyle = '#9aa3b8';
-      ctx.fillText(this.currentThreat.solve, W / 2, H * 0.95);
+      drawFittedCenter(ctx, this.currentThreat.solve, W / 2, H * 0.95, W * 0.9, { basePx: 13, minPx: 9 });
     }
 
     if (this.phase === 'intro') {

@@ -12,6 +12,7 @@
  */
 
 import { BaseRenderer } from './base-renderer';
+import { ellipsize } from '../text-fit';
 import { drawOnboardingBar, isOnboarded } from '../onboarding';
 
 export class HUDRenderer extends BaseRenderer {
@@ -101,7 +102,7 @@ export class HUDRenderer extends BaseRenderer {
       for (const clue of clues.slice(0, maxClues)) {
         ctx.fillStyle = '#e8e8f8';
         ctx.font = '11px sans-serif';
-        ctx.fillText('• ' + clue, x + pad, cy + 10);
+        ctx.fillText(ellipsize(ctx, '• ' + clue, w - pad * 2), x + pad, cy + 10);
         cy += clueLineH;
       }
       if (clues.length > maxClues) {

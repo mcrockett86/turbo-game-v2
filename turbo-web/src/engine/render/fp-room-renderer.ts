@@ -10,6 +10,7 @@
  */
 
 import { BaseRenderer } from './base-renderer';
+import { drawFittedCenter } from '../text-fit';
 import type { Room, RoomFeature } from '@/types';
 
 interface ExitMarker {
@@ -892,12 +893,12 @@ export class FpRoomRenderer extends BaseRenderer {
 
       ctx.stroke();
 
-      // Draw exit room name below arrow
+      // Draw exit room name below arrow (fit to the exit's frame width)
       ctx.fillStyle = '#ffffff';
       ctx.font = '10px sans-serif';
       ctx.textAlign = 'center';
       const label = exit.isZoneGate ? `${exit.roomName} →` : exit.roomName;
-      ctx.fillText(label, x, y + 25 * scale);
+      drawFittedCenter(ctx, label, x, y + 25 * scale + 4, 120, { basePx: 10, minPx: 7 });
     });
   }
 

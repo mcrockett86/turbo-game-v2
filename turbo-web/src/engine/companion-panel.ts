@@ -8,6 +8,7 @@
 
 import type { CompanionId } from '@/types';
 import { COMPANIONS } from '@/data';
+import { ellipsize } from './text-fit';
 
 interface CompanionSnapshot {
   companionsMet: Set<CompanionId>;
@@ -162,23 +163,25 @@ export class CompanionPanel {
         ctx.stroke();
       }
 
-      // Name + label
+      // Name + label — ellipsized to the row frame (long name+breed must
+      // not spill past the row, and not under the ACTIVE badge).
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`${row.name} — ${companion.breed}`, row.rect.x + 14, row.rect.y + row.rect.h / 2 - 8);
+      const nameW = row.rect.w - 28 - (isActive ? 80 : 0);
+      ctx.fillText(ellipsize(ctx, `${row.name} — ${companion.breed}`, nameW, { bold: true }), row.rect.x + 14, row.rect.y + row.rect.h / 2 - 8);
 
       // Trait + Ability
       ctx.fillStyle = isActive ? '#8fd0ff' : '#9999bb';
       ctx.font = '13px sans-serif';
-      ctx.fillText(row.trait, row.rect.x + 14, row.rect.y + row.rect.h / 2 + 12);
+      ctx.fillText(ellipsize(ctx, row.trait, row.rect.w - 28), row.rect.x + 14, row.rect.y + row.rect.h / 2 + 12);
       
       const abilities = companion.abilities;
       if (isActive && abilities && abilities.length > 0) {
         ctx.fillStyle = '#4a9eff';
         ctx.font = 'bold 11px sans-serif';
         const abilList = abilities.map(a => a.name).join(', ');
-        ctx.fillText(`Ability: ${abilList}`, row.rect.x + 14, row.rect.y + row.rect.h / 2 + 24);
+        ctx.fillText(ellipsize(ctx, `Ability: ${abilList}`, row.rect.w - 28, { bold: true }), row.rect.x + 14, row.rect.y + row.rect.h / 2 + 24);
       }
 
       // Active badge
