@@ -32,7 +32,7 @@ export interface GameStateData {
 }
 
 /** Kinds of events recorded in the story journal (Sprint 8.4). */
-export type StoryEntryKind = 'zone' | 'threat' | 'companion' | 'item' | 'hint';
+export type StoryEntryKind = 'zone' | 'threat' | 'companion' | 'item' | 'hint' | 'beat';
 
 /**
  * One entry in the story journal (Sprint 8.4) — the "meaningful connections"
@@ -136,6 +136,12 @@ export interface Room {
   isEntrance?: boolean;
   entranceZone?: string;
   isHome?: boolean;
+  /**
+   * Adventure flow: this room starts sealed — the map audit does not expect
+   * its parent to list it back until the arc reveals it (the study door in
+   * the apartment: the graph edge appears when the story completes).
+   */
+  revealedBy?: string;
 }
 
 export interface RoomFeature {
@@ -158,6 +164,17 @@ export interface RoomFeature {
    * zone's route-tied story hint (diary page, poster, medical record, ...).
    */
   readable?: boolean;
+  /**
+   * Adventure flow: the id of an `ArcBeat` (engine/adventure-flow) this
+   * note feature carries. Reading it runs the pure beat policy: gating on
+   * prior beats + inventory, journaling, grants.
+   */
+  beat?: string;
+  /**
+   * Adventure flow: on a `locked_door` feature, the room revealed when the
+   * zone's arc completes (the study door listens to `studyUnlocked`).
+   */
+  unlockRoom?: string;
 }
 
 // ===== Obstacle & NPC Types =====

@@ -86,8 +86,8 @@ function reachableCategories(): Set<string> {
 }
 
 describe('companion coverage', () => {
-  it('defines exactly 15 companions', () => {
-    expect(companionIds()).toHaveLength(15);
+  it('defines exactly 16 companions', () => {
+    expect(companionIds()).toHaveLength(16);
   });
 
   it('every companion is reachable via dog_friend or an NPC', () => {

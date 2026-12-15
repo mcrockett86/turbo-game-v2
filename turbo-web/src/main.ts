@@ -13,6 +13,7 @@ import { State } from './engine/state';
 import { Audio } from './engine/audio';
 import { pickReactionLine } from './engine/companion-reactions';
 import { interactionReply } from './engine/interactions';
+import { arcForZone, readBeat, studyUnlocked } from './engine/adventure-flow';
 import { DOGS, ZONES, ITEMS, COMPANIONS, THREATS } from './data';
 import { HAPPINESS } from './config';
 import { FpRoomRenderer } from './engine/render/fp-room-renderer';
@@ -792,6 +793,21 @@ function handleFeature(feature: { type: string; item?: string; gate?: string; th
     return;
   }
 
+  // Adventure flow — a story-note carrying a beat id: the pure beat policy
+  // decides gating (prior beats + inventory), journaling, and grants.
+  const beatId = (feature as { beat?: string }).beat;
+  if (beatId) {
+    handleBeatNote(beatId, feature, zone);
+    return;
+  }
+
+  // Adventure flow — an arc-locked door (the study): opens exactly when the
+  // zone's arc completes. Refusal counts the notes still owed — never silent.
+  if (ftype === 'locked_door' && (feature as { unlockRoom?: string }).unlockRoom) {
+    handleArcLockedDoor(feature as RoomFeature, zone);
+    return;
+  }
+
   // Item pickup
   if (feature.item && ITEMS[feature.item]) {
     if (State.collectItem(feature.item)) {
@@ -887,6 +903,123 @@ function handleFeature(feature: { type: string; item?: string; gate?: string; th
     dialogueOverlay.show(dog?.name ?? 'You', examine, dog?.colors?.accent ?? '#d4af2e', '#ffd700');
     return;
   }
+}
+
+// ===== Adventure Flow Wiring (engine/adventure-flow is the policy) =====
+
+/** Beat ids recorded in the story journal — the arc's "what have I read?". */
+function readBeatIdsFromJournal(): string[] {
+  return State.storyLog.filter(e => e.kind === 'beat').map(e => e.refId);
+}
+
+/** Inventory item ids (the red-ball gate reads this). */
+function inventoryIds(): string[] {
+  return (State.getState().inventory as Array<{ item: string | null }>)
+    .map(s => s.item).filter((x): x is string => !!x);
+}
+
+/**
+ * Read a story note. The pure policy (readBeat) answers: refused beats name
+ * what is missing (item / unread notes) — never a silent click. Accepted
+ * beats journal, speak their words, apply grants, and the finale journals
+ * when the last beat lands.
+ */
+function handleBeatNote(beatId: string, feature: { label?: string; examine?: string; type?: string }, zone: Zone): void {
+  const dog = DOGS[State.currentDog ?? ''];
+  const say = (line: string) =>
+    dialogueOverlay.show(dog?.name ?? 'You', line, dog?.colors?.accent ?? '#d4af2e', '#ffd700');
+  const arc = arcForZone(zone.id);
+  if (!arc) {
+    // A beat feature in a zone with no arc: fall back to examine, never silent.
+    Audio.playSfx('select');
+    say(feature.examine ?? interactionReply(feature as RoomFeature));
+    return;
+  }
+  const decision = readBeat(arc, beatId, inventoryIds(), readBeatIdsFromJournal());
+  if (!decision.beat) {
+    Audio.playSfx('select');
+    say(feature.examine ?? 'Words on paper. Dog-sized words.');
+    return;
+  }
+  if (!decision.ok) {
+    Audio.playSfx('select');
+    const parts: string[] = [];
+    if (decision.missingItems.length) {
+      parts.push(`you are missing ${decision.missingItems.map(i => ITEMS[i]?.name ?? i).join(' + ')}`);
+    }
+    if (decision.missingBeats.length) {
+      const n = decision.missingBeats.length;
+      parts.push(`${n} note${n === 1 ? '' : 's'} of the story ${n === 1 ? 'is' : 'are'} still unread`);
+    }
+    say(`Not yet — ${parts.join(', and ')}. The ink smells like the last page you read.`);
+    return;
+  }
+  const beat = decision.beat;
+  const isNew = State.logStory({
+    kind: 'beat', refId: beat.id, title: beat.title, icon: '📜', detail: beat.journal,
+  });
+  Audio.playSfx(isNew ? 'pickup' : 'select');
+  say(beat.note);
+  if (beat.grants?.items) {
+    for (const itemId of beat.grants.items) {
+      if (ITEMS[itemId]) State.collectItem(itemId);
+    }
+  }
+  if (beat.grants?.companion) {
+    State.meetCompanion(beat.grants.companion);
+    State.logStory({
+      kind: 'companion',
+      refId: beat.grants.companion,
+      title: COMPANIONS[beat.grants.companion]?.name ?? beat.grants.companion,
+      icon: '🐾',
+      detail: 'The cat who kept the study — she let you in.',
+    });
+    companionPanel.refresh(companionSnapshot());
+  }
+  if (decision.completes) {
+    State.logStory({
+      kind: 'beat', refId: arc.finale.id, title: arc.finale.title,
+      icon: '🏠', detail: arc.finale.journal,
+    });
+  }
+  // The story always points at the next step (RE-style: never lost).
+  const line = decision.completes ? arc.finale.line : beat.next;
+  if (line) setTimeout(() => dialogueOverlay.show(
+    dog?.name ?? 'You', line, dog?.colors?.accent ?? '#d4af2e', '#ffd700'), 6500);
+}
+
+/**
+ * The study door listens to exactly one fact: every beat read. A refusal
+ * counts the notes still owed, so the lock teaches instead of shrugging.
+ */
+function handleArcLockedDoor(feature: RoomFeature, zone: Zone): void {
+  const dog = DOGS[State.currentDog ?? ''];
+  const say = (line: string) =>
+    dialogueOverlay.show(dog?.name ?? 'You', line, dog?.colors?.accent ?? '#d4af2e', '#ffd700');
+  const arc = feature.unlockRoom ? arcForZone(zone.id) : null;
+  if (!arc) {
+    Audio.playSfx('select');
+    say(feature.examine ?? interactionReply(feature));
+    return;
+  }
+  const state = studyUnlocked(arc, readBeatIdsFromJournal());
+  Audio.playSfx('select');
+  if (state.open) {
+    // The reveal: the sealed room's parent-side door is added to the graph
+    // (the edge the lock held shut), so from now on the pair walks both ways.
+    const unlock = feature.unlockRoom!;
+    const sealed = (zone.rooms ?? []).find(r => r.id === unlock);
+    if (sealed) {
+      for (const parentId of sealed.exits) {
+        const parent = (zone.rooms ?? []).find(r => r.id === parentId);
+        if (parent && !parent.exits.includes(unlock)) parent.exits.push(unlock);
+      }
+    }
+    enterRoom(unlock);
+    return;
+  }
+  const n = state.remaining;
+  say(`Locked. The brass paw is cold — ${n} note${n === 1 ? '' : 's'} of the story ${n === 1 ? 'is' : 'are'} still unread.`);
 }
 
 // ===== Endgame Display =====
@@ -1017,6 +1150,7 @@ function update(delta: number, time: number): void {
 // Not used by the game itself; purely a test hook.
 (window as any).__turbo = {
   get currentZoneId() { return currentZoneId ?? null; },
+  get currentRoomId() { return currentRoomId ?? null; },
   /** Test hook: player position in world units (TP) or room coords (FP).
    *  Player fields are private in the renderers — poke them via the bridge. */
   get playerPos() {
