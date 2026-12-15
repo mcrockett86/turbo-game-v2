@@ -54,7 +54,7 @@ describe('data.ts integrity', () => {
     expect(Object.keys(ZONES).length).toBeGreaterThan(5);
     expect(Object.keys(ITEMS).length).toBeGreaterThan(20);
     expect(Object.keys(THREATS).length).toBe(40); // the full 40-threat set
-    expect(Object.keys(COMPANIONS).length).toBe(15);
+    expect(Object.keys(COMPANIONS).length).toBe(16);
     expect(Object.keys(DOGS).length).toBe(5);
   });
 

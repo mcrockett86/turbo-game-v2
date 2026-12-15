@@ -12,9 +12,10 @@ import type { StoryEntry, StoryEntryKind } from '@/types';
 import { STORY_GOALS } from '@/data';
 import { State } from './state';
 
-const KIND_ORDER: StoryEntryKind[] = ['zone', 'threat', 'companion', 'item', 'hint'];
+const KIND_ORDER: StoryEntryKind[] = ['beat', 'zone', 'threat', 'companion', 'item', 'hint'];
 
 const KIND_LABELS: Record<StoryEntryKind, string> = {
+  beat: '📖 Story beats',
   zone: '🌍 Places crossed',
   threat: '⚔️ Dangers out-witted',
   companion: '🐾 Friends made',

@@ -157,6 +157,32 @@ export const COMPANIONS: Record<string, Companion> = {
     met: false,
     active: false,
   },
+  apartment_cat: {
+    id: 'apartment_cat',
+    name: 'Mochi',
+    breed: 'Tuxedo Cat',
+    trait: '🗝️ Keeper of the Study',
+    dialogue: [
+      'Five notes read. You walked the whole story. The door knows your name now.',
+      'She leaves the door open for you. She always did. Even when you forgot.',
+      'I watched the study for years. You are the first dog who read his way in.',
+      'The ball under the bed? She throws it farther than you think.',
+    ],
+    color: '#3a3a4a',
+    accentColor: '#d9c8a9',
+    reactions: {
+      success: [
+        '*one slow blink from the study chair.* Correct.',
+        'You read the map right. Even I would have pounced there.',
+      ],
+      fail: [
+        '*flicks tail, unimpressed.* The notes said otherwise.',
+        'Hmph. Try the story again. The words do not move.',
+      ],
+    },
+    met: false,
+    active: false,
+  },
   park_stray: {
     id: 'park_stray',
     name: 'Luna',
@@ -732,12 +758,13 @@ export const ZONES: Record<string, Zone> = {
     desc: 'You found the door open. Inside: smells, sounds, and a TV that barks back.',
     type: 'fp',
     rooms: [
-      { id: 'apt_entrance', name: 'Entryway', w: 120, h: 100, d: 100, color: '#8a7a6a', exits: ['apt_living', 'apt_kitchen'], isEntrance: true, entranceZone: 'suburban_streets' },
-      { id: 'apt_living', name: 'Living Room', w: 220, h: 180, d: 180, color: '#7a6a5a', exits: ['apt_entrance', 'apt_bedroom'], features: [{type:'tv', x:100, y:50, w:60, h:40, label:'📺 TV (barks back)', examine:'The show is paused mid-walk, on a channel that barks back. The couch cushion is still warm.'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ blanket', item: 'blanket' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ home_photo', item: 'home_photo' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ diary_page', item: 'diary_page' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ squirrel_dog', item: 'squirrel_dog' },] },
-      { id: 'apt_kitchen', name: 'Kitchen', w: 150, h: 120, d: 120, color: '#9a8a7a', exits: ['apt_entrance', 'apt_bathroom'], features: [{type:'food', x:75, y:45, w:40, h:30, label:'🍖 Food', item:'treat'}] },
-      { id: 'apt_bedroom', name: 'Bedroom', w: 160, h: 140, d: 140, color: '#6a5a7a', exits: ['apt_living', 'apt_bathroom'], features: [{type:'hint', x:80, y:45, w:50, h:30, label:'🧸 Toy', item:'toy'}] },
+      { id: 'apt_entrance', name: 'Entryway', w: 120, h: 100, d: 100, color: '#8a7a6a', exits: ['apt_living', 'apt_kitchen'], isEntrance: true, entranceZone: 'suburban_streets', features: [{ type: 'note', beat: 'apt_note_mat', x: 60, y: 70, w: 34, h: 26, label: '📪 Postcard on Doormat', examine: 'A postcard face-down by the door. The stamp is a dog. YOUR breed. The address is this building.' }] },
+      { id: 'apt_living', name: 'Living Room', w: 220, h: 180, d: 180, color: '#7a6a5a', exits: ['apt_entrance', 'apt_bedroom', 'apt_balcony'], features: [{type:'tv', x:100, y:50, w:60, h:40, label:'📺 TV (barks back)', examine:'The show is paused mid-walk, on a channel that barks back. The couch cushion is still warm.'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ blanket', item: 'blanket' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ home_photo', item: 'home_photo' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ diary_page', item: 'diary_page' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ squirrel_dog', item: 'squirrel_dog' }, { type: 'note', beat: 'apt_note_couch', x: 150, y: 120, w: 34, h: 26, label: '📝 Note Under Cushion', examine: '"He takes the couch after the storm. Leave the TV on — the barking channel calms him." It is addressed to no name. It is addressed to a dog.' }, { type: 'locked_door', unlockRoom: 'apt_study', x: 10, y: 20, w: 36, h: 44, label: '🚪 Study Door', examine: 'A study door in a stranger\'s apartment. The brass plate has a paw print worn shiny. Five notes, one story, then it knows me.' }] },
+      { id: 'apt_kitchen', name: 'Kitchen', w: 150, h: 120, d: 120, color: '#9a8a7a', exits: ['apt_entrance', 'apt_bathroom'], features: [{type:'food', x:75, y:45, w:40, h:30, label:'🍖 Food', item:'treat'}, { type: 'note', beat: 'apt_note_fridge', x: 110, y: 30, w: 34, h: 26, label: '🧲 Fridge Shopping List', examine: 'Milk. Eggs. Bread. "Treats — the salmon ones, he only eats the salmon ones." The pen stops at a pressed paw print in the corner.' }] },
+      { id: 'apt_bedroom', name: 'Bedroom', w: 160, h: 140, d: 140, color: '#6a5a7a', exits: ['apt_living', 'apt_bathroom'], features: [{type:'hint', x:80, y:45, w:50, h:30, label:'🧸 Toy', item:'toy'}, { type: 'note', beat: 'apt_note_pillow', x: 120, y: 90, w: 34, h: 26, label: '📝 Note Under Red Ball', examine: '"If you found the ball, you are ready for the balcony. I left the door open the way you like. — M."' }] },
       { id: 'apt_bathroom', name: 'Bathroom', w: 100, h: 90, d: 90, color: '#8a8a9a', exits: ['apt_kitchen', 'apt_bedroom'], features: [{type:'water_bowl', x:50, y:40, w:30, h:30, label:'💧 Water Bowl', examine:'A fresh water bowl in a human bathroom. This family is always home — and always gone at the same time.'}] },
-      { id: 'apt_balcony', name: 'Balcony', w: 120, h: 60, d: 60, color: '#5a7a5a', exits: ['apt_living'], features: [{type:'hint', x:60, y:35, w:40, h:30, label:'🌳 View', item:'tree_clue', readable:true}] }
+      { id: 'apt_balcony', name: 'Balcony', w: 120, h: 60, d: 60, color: '#5a7a5a', exits: ['apt_living'], features: [{type:'hint', x:60, y:35, w:40, h:30, label:'🌳 View', item:'tree_clue', readable:true}, { type: 'note', beat: 'apt_note_balcony', x: 95, y: 20, w: 34, h: 26, label: '📪 Postcard on Railing', examine: 'Same stamp, same paw. "The cat on the railing watches the study. She lets in dogs who know home. Knock five times."' }] },
+      { id: 'apt_study', name: 'Study', w: 140, h: 120, d: 110, color: '#6a5a4a', exits: ['apt_living'], revealedBy: 'apartment_homecoming', features: [{ type: 'note', beat: 'apt_note_study', x: 70, y: 40, w: 34, h: 26, label: '📝 The Last Note', examine: 'The study wall is a map of every street, pinned with flyers: LOST DOG. PHOTO: YOU. REWARD: EVERYTHING. Beneath: "He comes home through the apartment that remembers him. — M."' }, { type: 'dog_friend', companion: 'apartment_cat', x: 110, y: 80, w: 44, h: 34, label: '🐈 The Cat on the Shelf' }] }
     ],
     music: 'apartment',
     hint: 'Under the bed: a red ball. You remember throwing this. Someone threw this. For YOU.',
@@ -753,9 +780,9 @@ export const ZONES: Record<string, Zone> = {
     desc: 'Cages, sounds, and hope. Maybe some dogs here know the way home.',
     type: 'fp',
     rooms: [
-      { id: 'shelter_lobby', name: 'Lobby', w: 200, h: 100, d: 150, color: '#8a8a9a', exits: ['shelter_kennels', 'shelter_office', 'shelter_exit', 'shelter_garden'] },
+      { id: 'shelter_lobby', name: 'Lobby', w: 200, h: 100, d: 150, color: '#8a8a9a', exits: ['shelter_kennels', 'shelter_office', 'shelter_exit', 'shelter_garden', 'shelter_to_neighborhood', 'shelter_vet'] },
       { id: 'shelter_exit', name: 'Exit Door', w: 80, h: 60, d: 80, color: '#6a6a7a', exits: ['shelter_lobby', 'shelter_to_neighborhood'] },
-      { id: 'shelter_to_neighborhood', name: 'Side Gate', w: 60, h: 50, d: 60, color: '#5a5a6a', exits: ['shelter_lobby'], isEntrance: true, entranceZone: 'neighborhood' },
+      { id: 'shelter_to_neighborhood', name: 'Side Gate', w: 60, h: 50, d: 50, color: '#5a5a6a', exits: ['shelter_lobby', 'shelter_exit'], isEntrance: true, entranceZone: 'neighborhood' },
       { id: 'shelter_kennels', name: 'Kennels', w: 300, h: 120, d: 200, color: '#7a7a8a', exits: ['shelter_lobby'], features: [{type:'dog_friend', x:150, y:60, w:50, h:40, label:'🐕 New Friend', item:'friend'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ collar_buckle', item: 'collar_buckle' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ leash', item: 'leash' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ treat_bag', item: 'treat_bag' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ magic_bone', item: 'magic_bone' },] },
       { id: 'shelter_office', name: 'Office', w: 120, h: 80, d: 100, color: '#6a6a7a', exits: ['shelter_lobby'], features: [{type:'hint', x:60, y:40, w:40, h:30, label:'📋 Poster', item:'map_fragment', readable:true}] },
       { id: 'shelter_garden', name: 'Garden', w: 150, h: 100, d: 120, color: '#4a7a3a', exits: ['shelter_lobby'], features: [{type:'food', x:75, y:50, w:40, h:30, label:'🍖 Treat', item:'treat'}] },
@@ -1120,8 +1147,8 @@ export const ZONES: Record<string, Zone> = {
     type: 'fp',
     rooms: [
       { id: 'garden_entrance', name: 'Garden Gate', w: 120, h: 80, d: 150, color: '#FF69B4', exits: ['garden_main', 'garden_flowers'], isEntrance: true, entranceZone: 'suburban_streets' },
-      { id: 'garden_main', name: 'Main Path', w: 200, h: 100, d: 180, color: '#FFB6C1', exits: ['garden_entrance', 'garden_fountain', 'garden_rose'], features: [{type:'fountain', x:100, y:50, w:60, h:40, label:'⛲ Fountain'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ garden_flower', item: 'garden_flower' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ food', item: 'food' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ donut', item: 'donut' }, {type:'dog_friend', x:120, y:60, w:50, h:40, label:'🐕 Blossom in the Garden', companion:'garden_dog'}] },
-      { id: 'garden_flowers', name: 'Flower Bed', w: 150, h: 90, d: 120, color: '#FFD700', exits: ['garden_main'], features: [{type:'hint', x:75, y:45, w:50, h:30, label:'🌸 Flowers', item:'flower'}] },
+      { id: 'garden_main', name: 'Main Path', w: 200, h: 100, d: 180, color: '#FFB6C1', exits: ['garden_entrance', 'garden_flowers', 'garden_fountain', 'garden_rose'], features: [{type:'fountain', x:100, y:50, w:60, h:40, label:'⛲ Fountain'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ garden_flower', item: 'garden_flower' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ food', item: 'food' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ donut', item: 'donut' }, {type:'dog_friend', x:120, y:60, w:50, h:40, label:'🐕 Blossom in the Garden', companion:'garden_dog'}] },
+      { id: 'garden_flowers', name: 'Flower Bed', w: 150, h: 90, d: 120, color: '#FFD700', exits: ['garden_main', 'garden_entrance'], features: [{type:'hint', x:75, y:45, w:50, h:30, label:'🌸 Flowers', item:'flower'}] },
       { id: 'garden_fountain', name: 'Fountain Area', w: 160, h: 90, d: 140, color: '#87CEEB', exits: ['garden_main'], features: [{type:'water', x:80, y:45, w:40, h:30, label:'💧 Fountain'}] },
       { id: 'garden_rose', name: 'Rose Garden', w: 100, h: 80, d: 100, color: '#FF6347', exits: ['garden_main'], features: [{type:'secret_passage', x:50, y:40, w:40, h:30, label:'🔑 Rose Passage', item:'secret_key'}] }
     ],
@@ -1141,8 +1168,8 @@ export const ZONES: Record<string, Zone> = {
     type: 'fp',
     rooms: [
       { id: 'library_entrance', name: 'Entrance Hall', w: 120, h: 80, d: 150, color: '#D2B48C', exits: ['library_main', 'library_stacks'], isEntrance: true, entranceZone: 'suburban_streets' },
-      { id: 'library_main', name: 'Main Hall', w: 200, h: 100, d: 180, color: '#8B4513', exits: ['library_entrance', 'library_reference', 'library_special'], features: [{type:'person', x:100, y:50, w:40, h:60, label:'👤 Librarian Dog'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ map_fragment', item: 'map_fragment' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ photo', item: 'photo' }, {type:'dog_friend', x:120, y:60, w:50, h:40, label:'📖 Bookworm the Librarian', companion:'library_dog'}] },
-      { id: 'library_stacks', name: 'Book Stacks', w: 150, h: 90, d: 120, color: '#654321', exits: ['library_main'], features: [{type:'hint', x:75, y:45, w:50, h:30, label:'📚 Books', item:'letter'}] },
+      { id: 'library_main', name: 'Main Hall', w: 200, h: 100, d: 180, color: '#8B4513', exits: ['library_entrance', 'library_stacks', 'library_reference', 'library_special'], features: [{type:'person', x:100, y:50, w:40, h:60, label:'👤 Librarian Dog'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ map_fragment', item: 'map_fragment' }, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ photo', item: 'photo' }, {type:'dog_friend', x:120, y:60, w:50, h:40, label:'📖 Bookworm the Librarian', companion:'library_dog'}] },
+      { id: 'library_stacks', name: 'Book Stacks', w: 150, h: 90, d: 120, color: '#654321', exits: ['library_main', 'library_entrance'], features: [{type:'hint', x:75, y:45, w:50, h:30, label:'📚 Books', item:'letter'}] },
       { id: 'library_reference', name: 'Reference Room', w: 160, h: 90, d: 140, color: '#8B6914', exits: ['library_main'], features: [{type:'hint', x:80, y:45, w:50, h:30, label:'🗺️ Maps', item:'treasure_map'}] },
       { id: 'library_special', name: 'Special Collection', w: 100, h: 80, d: 100, color: '#4a2a0a', exits: ['library_main'], features: [{type:'secret_passage', x:50, y:40, w:40, h:30, label:'🔑 Hidden Door', item:'secret_key'}] }
     ],
@@ -1162,8 +1189,8 @@ export const ZONES: Record<string, Zone> = {
     type: 'fp',
     rooms: [
       { id: 'market_entrance', name: 'Market Gate', w: 120, h: 80, d: 150, color: '#FFD700', exits: ['market_main', 'market_food'], isEntrance: true, entranceZone: 'suburban_streets' },
-      { id: 'market_main', name: 'Main Market', w: 200, h: 100, d: 180, color: '#FF69B4', exits: ['market_entrance', 'market_toys', 'market_treats'], features: [{type:'person', x:100, y:50, w:40, h:60, label:'👤 Market Vendor'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ pizza_crust', item: 'pizza_crust' }, {type:'dog_friend', x:120, y:60, w:50, h:40, label:'🥖 Baker at the Market', companion:'market_dog'}] },
-      { id: 'market_food', name: 'Food Stalls', w: 150, h: 90, d: 120, color: '#FFB6C1', exits: ['market_main'], features: [{type:'food', x:75, y:45, w:40, h:30, label:'🍖 Food', item:'pizza_crust'}] },
+      { id: 'market_main', name: 'Main Market', w: 200, h: 100, d: 180, color: '#FF69B4', exits: ['market_entrance', 'market_food', 'market_toys', 'market_treats'], features: [{type:'person', x:100, y:50, w:40, h:60, label:'👤 Market Vendor'}, { type: 'treasure', x: 50, y: 50, w: 40, h: 30, label: '✨ pizza_crust', item: 'pizza_crust' }, {type:'dog_friend', x:120, y:60, w:50, h:40, label:'🥖 Baker at the Market', companion:'market_dog'}] },
+      { id: 'market_food', name: 'Food Stalls', w: 150, h: 90, d: 120, color: '#FFB6C1', exits: ['market_main', 'market_entrance'], features: [{type:'food', x:75, y:45, w:40, h:30, label:'🍖 Food', item:'pizza_crust'}] },
       { id: 'market_toys', name: 'Toy Shop', w: 160, h: 90, d: 140, color: '#87CEEB', exits: ['market_main'], features: [{type:'hint', x:80, y:45, w:50, h:30, label:'🧸 Toys', item:'dog_show_ribbon'}] },
       { id: 'market_treats', name: 'Treat Stand', w: 100, h: 80, d: 100, color: '#FFD700', exits: ['market_main'], features: [{type:'food', x:50, y:40, w:40, h:30, label:'🍪 Treats', item:'cookie'}] }
     ],
@@ -1185,7 +1212,7 @@ export const ZONES: Record<string, Zone> = {
       { id: 'cave_entrance', name: 'Cave Entrance', w: 120, h: 80, d: 150, color: '#2F4F4F', exits: ['cave_main', 'cave_deep'], isEntrance: true, entranceZone: 'forest' },
       { id: 'cave_main', name: 'Main Cave', w: 200, h: 100, d: 180, color: '#4682B4', exits: ['cave_entrance', 'cave_crystal', 'cave_deep'], features: [{type:'fountain', x:100, y:50, w:60, h:40, label:'💧 Crystal Spring'}] },
       { id: 'cave_crystal', name: 'Crystal Chamber', w: 150, h: 90, d: 120, color: '#87CEEB', exits: ['cave_main'], features: [{type:'treasure', x:75, y:45, w:50, h:30, label:'💎 Crystal Treasure', item:'cave_crystal'}] },
-      { id: 'cave_deep', name: 'Deep Cave', w: 160, h: 90, d: 140, color: '#1a1a2e', exits: ['cave_main'], features: [{type:'secret_passage', x:80, y:45, w:50, h:30, label:'🔑 Secret Exit', item:'secret_key'}] }
+      { id: 'cave_deep', name: 'Deep Cave', w: 160, h: 90, d: 140, color: '#1a1a2e', exits: ['cave_main', 'cave_entrance'], features: [{type:'secret_passage', x:80, y:45, w:50, h:30, label:'🔑 Secret Exit', item:'secret_key'}] }
     ],
     music: 'cave',
     hint: 'The crystals glow with a familiar light. You remember this place.',
